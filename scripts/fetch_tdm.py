@@ -133,8 +133,6 @@ def fetch(version, platform, output):
         package = temporary / "unpacked" / stem
         executable = package / "bin" / ("thymio-device-manager.exe" if platform == "windows-x64" else "thymio-device-manager")
         validate_binary(executable, platform)
-        if platform == "windows-x64" and not (package / "bin/dnssd.dll").is_file():
-            raise ValueError("Windows release is missing bin/dnssd.dll")
         if read_version(package / "VERSION.txt") != version:
             raise ValueError("Backend package VERSION.txt does not match the pinned version")
         metadata = package / "metadata"

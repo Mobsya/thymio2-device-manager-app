@@ -21,11 +21,11 @@ xcode-select --install
 
 ### Windows
 
-- .NET 8 SDK or a newer .NET SDK that can target `net8.0-windows`.
+- .NET 11 SDK with Windows Desktop build targets (`net11.0-windows`).
 - Network access on first restore/build so NuGet packages and Windows targeting/runtime packs can be downloaded when needed.
 - A Windows x64 `thymio-device-manager.exe` at `win/thymio-device-manager.exe`, or supplied using `TdmExecutable`. Keep any DLLs required by that backend beside it; the build copies them too.
-- Windows is required to run the generated launcher, even when cross-building it from macOS or Linux.
-- The upstream backend requires the Bonjour service and applicable Thymio USB drivers. Bundling `dnssd.dll` supplies the Bonjour client library, not the service.
+- The published app requires an [x86-64-v2 or newer CPU](https://learn.microsoft.com/en-us/dotnet/core/compatibility/jit/11/minimum-hardware-requirements). See [Microsoft's supported Windows versions](https://github.com/dotnet/core/blob/main/release-notes/11.0/supported-os.md#windows) for compatible Windows 11 x64 releases and Windows 10 Enterprise and IoT editions.
+- Install the applicable Thymio USB drivers on Windows. The supplied backend uses native Windows DNS-SD. Older backends that depend on `dnssd.dll` also need the Bonjour service.
 
 ### Linux
 
@@ -200,7 +200,7 @@ codesign -dvv "mac/build/Thymio 2 Device Manager.app/Contents/MacOS/thymio-devic
 
 ## Windows
 
-The application is implemented in C# as a WinForms app targeting the modern .NET SDK.
+The Windows tray application uses C# and Windows Forms on .NET 11.
 
 ## Linux
 
@@ -218,13 +218,13 @@ With the Windows prerequisites installed, run:
 dotnet build win/thymio-2-device-manager.csproj -c Release
 ```
 
-This produces `thymio-2-device-manager.exe` under `win/build/bin/Release/net8.0-windows/`, with the display name **Thymio 2 Device Manager**.
+This produces `thymio-2-device-manager.exe` under `win/build/bin/Release/net11.0-windows/`, with the display name **Thymio 2 Device Manager**.
 
 ## Publishing a distributable `.exe`
 
-To publish a single-file Windows x64 build from macOS, Linux, or Windows with the .NET 8 SDK or a newer SDK that can target `net8.0-windows`, first place the Windows TDM executable and its DLLs at `win/thymio-device-manager.exe`, or pass `-p:TdmExecutable="/path/to/backend.exe"`. A macOS or Linux binary cannot be used in its place.
+To publish a single-file Windows x64 build from macOS, Linux, or Windows, place the Windows TDM executable at `win/thymio-device-manager.exe` or pass `-p:TdmExecutable="/path/to/backend.exe"`. Keep any required DLLs beside the executable.
 
-From the repository root, run:
+Run the following command from the repository root.
 
 ```sh
 dotnet publish win/thymio-2-device-manager.csproj \
@@ -233,31 +233,44 @@ dotnet publish win/thymio-2-device-manager.csproj \
   --self-contained true \
   -p:PublishSingleFile=true \
   -p:IncludeAllContentForSelfExtract=true \
-  -p:DebugType=embedded
+  -p:DebugType=embedded \
+  -o dist/windows-x64
 ```
 
-Distribute the resulting executable:
+The resulting executable is ready to copy to Windows for testing.
 
 ```text
-win/build/bin/Release/net8.0-windows/win-x64/publish/thymio-2-device-manager.exe
+dist/windows-x64/thymio-2-device-manager.exe
 ```
 
-This bundles the launcher, the .NET runtime, `thymio-device-manager.exe`, and its neighboring DLLs into one file. Users do not need to install .NET or keep a separate TDM executable beside the launcher. The bundled files are automatically extracted to disk at startup, and the launcher starts TDM from the extraction directory.
+This bundles the launcher, the .NET 11 runtime, `thymio-device-manager.exe`, and its neighboring DLLs into one file. Users do not need to install .NET or keep a separate TDM executable beside the launcher. Publish and distribute a new build to deliver .NET runtime updates.
 
-The Windows TDM executable must be present before building or publishing;
-validation fails if it is missing or is not a Windows x64 executable. Bonjour
-service and USB drivers still need to be installed separately. Test the published
-executable on Windows before distribution. The diagnostic command
-`thymio-2-device-manager.exe --check-backend` checks discovery, extraction, and DLL loading by
-running the backend's `--help` command without opening the tray application.
-It returns zero on success (TDM itself returns one for `--help`).
+SDK 11 warns about full extraction (`NETSDK1244`). Keep `IncludeAllContentForSelfExtract=true` so the launcher can start TDM from the extraction directory. Without `-o`, the SDK writes the executable under `win/build/bin/Release/net11.0-windows/win-x64/publish/`.
+
+The build validates the supplied TDM executable as Windows x64. On Windows,
+open PowerShell in the folder containing the published executable and run this check.
+
+```powershell
+(Start-Process .\thymio-2-device-manager.exe -ArgumentList '--check-backend' -Wait -PassThru).ExitCode
+```
+
+An exit code of zero confirms that the launcher found and ran the extracted
+backend with `--help`. Launch the app normally to check the tray icon, USB robot
+detection and the **Exit** command before distribution.
 
 For a regular `dotnet build`, the project instead copies `win/thymio-device-manager.exe` next to the launcher, where it must remain.
 
 ## Cross-building Windows from macOS or Linux
 
-The Windows project uses `EnableWindowsTargeting`, so `dotnet build` and `dotnet publish` can target Windows from macOS or Linux with the current .NET SDK.
-The resulting executable is still a Windows program and must be run on Windows.
+The project sets `EnableWindowsTargeting` to `true`. On Manjaro, install the SDK and
+confirm that `dotnet --version` reports 11.0.x.
+
+```sh
+sudo pacman -Syu --needed dotnet-sdk
+dotnet --version
+```
+
+Run the [publish command](#publishing-a-distributable-exe) above from the repository root, then test the executable on Windows.
 
 ## Building on Linux
 
@@ -496,6 +509,11 @@ Missing assets, checksum mismatches, incompatible binaries, unsafe archive entri
 and missing upstream notices fail the build. CI never falls back to the
 checked-in backend executables for a release package.
 
+The Windows ZIP contains `bin/thymio-device-manager.exe` under the versioned
+package directory. The current backend uses native Windows DNS-SD, so that
+executable can be the only file in `bin/`. The downloader preserves any
+neighboring DLLs, and the Windows build bundles and verifies them when present.
+
 To explicitly fetch a backend for local use, choose a new staging directory:
 
 ```sh
@@ -549,8 +567,7 @@ package when credentials are missing.
 Rerunning the same tag can update an existing draft. The workflow refuses to
 overwrite a published release; create a new wrapper version for subsequent
 changes. Upstream updates are explicit changes to `TDM_VERSION`, not automatic
-tracking of the latest release. Windows outputs are unsigned; Bonjour service
-and USB drivers remain prerequisites.
+tracking of the latest release. Windows outputs are unsigned.
 
 ### Automated checks
 

@@ -55,7 +55,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         if: runner.os == 'Windows'
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '11.0.x'
       - name: Linux build and test prerequisites
         if: runner.os == 'Linux'
         run: |

@@ -50,6 +50,9 @@ class ReleaseTests(unittest.TestCase):
                 else:
                     release.publish(self.root, "refs/tags/v1.2.3", "owner/repo", "commit")
                     self.assertEqual(len((self.root / "SHA256SUMS").read_text().splitlines()), 3)
+                    notes = (self.root / "release-notes.md").read_text(encoding="utf-8")
+                    self.assertIn("Windows DNS-SD", notes)
+                    self.assertNotIn("Bonjour", notes)
                     operations = [call[:2] for call in calls]
                     self.assertIn(("release", "upload"), operations)
                     self.assertIn(("release", "create" if state == "missing" else "edit"), operations)

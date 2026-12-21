@@ -23,11 +23,11 @@ def check(platform, backend):
         temporary = Path(temporary)
         supplied = temporary / "external backends with spaces"
         supplied.mkdir()
+        output = temporary / "build"
         if windows:
-            command = ["dotnet", "build", str(ROOT / "win/thymio-2-device-manager.csproj"), "-c", "Release"]
-            output = ROOT / "win/build/bin/Release/net8.0-windows"
+            command = ["dotnet", "build", str(ROOT / "win/thymio-2-device-manager.csproj"),
+                       "-c", "Release", "-o", str(output)]
         else:
-            output = temporary / "build"
             command = ["make", "-C", str(ROOT / folder), f"BUILD_DIR={output}"]
             if folder == "mac":
                 output = output / "Thymio 2 Device Manager.app/Contents/MacOS"

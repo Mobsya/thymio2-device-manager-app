@@ -157,8 +157,6 @@ class BackendTests(unittest.TestCase):
         executable = source / "bin" / ("thymio-device-manager.exe" if windows else "thymio-device-manager")
         executable.write_bytes(content or (pe() if windows else universal() if platform == "macos-universal" else elf()))
         executable.chmod(0o755)
-        if windows:
-            (source / "bin/dnssd.dll").write_bytes(b"dependency fixture")
         for name in ("README.md", "PROVENANCE.md", "dependencies.lock.json"):
             (source / name).write_text("fixture")
         (source / "VERSION.txt").write_text("1.0.0\n")
@@ -176,23 +174,35 @@ class BackendTests(unittest.TestCase):
                 output.add(source, arcname=stem)
         return archive
 
+    def fetch_archive(self, platform, archive):
+        def download(url, destination):
+            if url.endswith("SHA256SUMS"):
+                destination.write_text(f"{fetch_tdm.digest(archive)}  {archive.name}\n")
+            else:
+                self.assertTrue(url.endswith(archive.name))
+                shutil.copyfile(archive, destination)
+
+        with patch.object(fetch_tdm, "download", side_effect=download):
+            return fetch_tdm.fetch("1.0.0", platform, self.directory / platform)
+
     def test_all_release_platforms_and_metadata(self):
         for platform in fetch_tdm.PLATFORMS:
             archive = self.release_archive(platform)
-
-            def download(url, destination):
-                if url.endswith("SHA256SUMS"):
-                    destination.write_text(f"{fetch_tdm.digest(archive)}  {archive.name}\n")
-                else:
-                    self.assertTrue(url.endswith(archive.name))
-                    shutil.copyfile(archive, destination)
-
-            with patch.object(fetch_tdm, "download", side_effect=download):
-                output = fetch_tdm.fetch("1.0.0", platform, self.directory / platform)
+            output = self.fetch_archive(platform, archive)
             info = json.loads((output / "metadata/UPSTREAM.json").read_text())
             self.assertEqual(info["tag"], "v1.0.0")
             self.assertEqual(info["sha256"], fetch_tdm.digest(archive))
             self.assertTrue((output / "metadata/licenses/notice.txt").exists())
+            if platform == "windows-x64":
+                self.assertEqual(list((output / "bin").iterdir()), [output / "bin/thymio-device-manager.exe"])
+                self.assertEqual((output / "bin/thymio-device-manager.exe").read_bytes(), pe())
+
+    def test_windows_release_preserves_optional_legacy_dll(self):
+        archive = self.release_archive("windows-x64")
+        with zipfile.ZipFile(archive, "a") as package:
+            package.writestr(f"{archive.stem}/bin/dnssd.dll", b"legacy dependency")
+        output = self.fetch_archive("windows-x64", archive)
+        self.assertEqual((output / "bin/dnssd.dll").read_bytes(), b"legacy dependency")
 
     def test_download_failure_does_not_publish_staging_directory(self):
         output = self.directory / "result"
@@ -208,18 +218,12 @@ class BackendTests(unittest.TestCase):
                 fetch_tdm.download("https://example.invalid/asset", self.directory / "download")
 
     def test_wrong_architecture_is_not_published(self):
-        archive = self.release_archive("linux-x64", pe())
-
-        def download(url, destination):
-            if url.endswith("SHA256SUMS"):
-                destination.write_text(f"{fetch_tdm.digest(archive)}  {archive.name}\n")
-            else:
-                shutil.copyfile(archive, destination)
-
-        with patch.object(fetch_tdm, "download", side_effect=download):
-            with self.assertRaisesRegex(ValueError, "Linux ELF"):
-                fetch_tdm.fetch("1.0.0", "linux-x64", self.directory / "result")
-        self.assertFalse((self.directory / "result").exists())
+        for platform, content, error in (("linux-x64", pe(), "Linux ELF"), ("windows-x64", elf(), "Windows x64")):
+            with self.subTest(platform=platform):
+                archive = self.release_archive(platform, content)
+                with self.assertRaisesRegex(ValueError, error):
+                    self.fetch_archive(platform, archive)
+                self.assertFalse((self.directory / platform).exists())
 
 
 if __name__ == "__main__":

@@ -54,7 +54,8 @@ def publish(directory, ref, repository, commit):
         f"Bundled backend: [Thymio Device Manager v{backend}]({UPSTREAM}/releases/tag/v{backend}). "
         f"[Corresponding upstream source and build instructions]({UPSTREAM}/tree/v{backend}).\n\n"
         "- macOS 11+: universal Intel/Apple Silicon app, signed and notarized.\n"
-        "- Windows 10/11 x64: self-contained executable; Bonjour service and applicable USB drivers are required.\n"
+        "- The self-contained Windows x64 executable uses native Windows DNS-SD for discovery. "
+        "Install the applicable Thymio USB drivers.\n"
         "- Linux x64: Ubuntu 26.04 Debian package; install using APT to resolve dependencies.\n\n"
         "Before publishing this draft, test robot/dongle detection, About/version, and Quit on each platform. "
         "On Linux, also check installation, upgrade, removal, and USB access without sudo.\n",
