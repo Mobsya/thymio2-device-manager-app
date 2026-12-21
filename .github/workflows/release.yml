@@ -109,7 +109,8 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish win/thymio-2-device-manager.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:DebugType=embedded `
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+            -p:IncludeAllContentForSelfExtract=true -p:DebugType=embedded `
             "-p:TdmExecutable=$env:TDM_EXECUTABLE" "-p:TdmMetadataDir=$env:TDM_METADATA_DIR" `
             -o .build/windows-publish
           if ($LASTEXITCODE -ne 0) { throw 'Windows publish failed' }

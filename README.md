@@ -232,6 +232,7 @@ dotnet publish win/thymio-2-device-manager.csproj \
   -r win-x64 \
   --self-contained true \
   -p:PublishSingleFile=true \
+  -p:EnableCompressionInSingleFile=true \
   -p:IncludeAllContentForSelfExtract=true \
   -p:DebugType=embedded \
   -o dist/windows-x64
@@ -243,7 +244,7 @@ The resulting executable is ready to copy to Windows for testing.
 dist/windows-x64/thymio-2-device-manager.exe
 ```
 
-This bundles the launcher, the .NET 11 runtime, `thymio-device-manager.exe`, and its neighboring DLLs into one file. Users do not need to install .NET or keep a separate TDM executable beside the launcher. Publish and distribute a new build to deliver .NET runtime updates.
+This bundles the launcher, the .NET 11 runtime, `thymio-device-manager.exe`, and its neighboring DLLs into one compressed executable. Users do not need to install .NET or keep a separate TDM executable beside the launcher. Publish and distribute a new build to deliver .NET runtime updates.
 
 SDK 11 warns about full extraction (`NETSDK1244`). Keep `IncludeAllContentForSelfExtract=true` so the launcher can start TDM from the extraction directory. Without `-o`, the SDK writes the executable under `win/build/bin/Release/net11.0-windows/win-x64/publish/`.
 
