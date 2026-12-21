@@ -60,6 +60,17 @@ def mac_check(app, version, signed):
             launcher.wait()
 
 
+def windows_files(directory, package):
+    for source in (package / "bin").iterdir():
+        if source.name == "thymio-device-manager.exe" or source.suffix.lower() == ".dll":
+            if digest(source) != digest(directory / source.name):
+                raise ValueError(f"Incorrect bundled backend file: {source.name}")
+    metadata = package / "metadata"
+    for source in metadata.rglob("*"):
+        if source.is_file() and digest(source) != digest(directory / "tdm" / source.relative_to(metadata)):
+            raise ValueError(f"Incorrect bundled metadata: {source.name}")
+
+
 def windows_check(executable, package):
     with tempfile.TemporaryDirectory(prefix="tdm single file ") as temporary:
         temporary = Path(temporary)
@@ -73,26 +84,57 @@ def windows_check(executable, package):
         extracted = list((temporary / "extracted").rglob("thymio-device-manager.exe"))
         if len(extracted) != 1:
             raise ValueError("Expected one extracted backend")
-        for source in (package / "bin").iterdir():
-            if source.name == "thymio-device-manager.exe" or source.suffix.lower() == ".dll":
-                if digest(source) != digest(extracted[0].parent / source.name):
-                    raise ValueError(f"Incorrect bundled backend file: {source.name}")
-        for source in (package / "metadata").rglob("*"):
-            if source.is_file() and digest(source) != digest(extracted[0].parent / "tdm" / source.relative_to(package / "metadata")):
-                raise ValueError(f"Incorrect bundled metadata: {source.name}")
+        windows_files(extracted[0].parent, package)
         print("Windows single-file backend, DLLs and metadata verified")
+
+
+def windows_msi_check(msi, previous, package):
+    """Exercise Windows Installer on a clean, elevated Windows test runner."""
+    directory = Path(os.environ["ProgramFiles"]) / "Thymio 2 Device Manager"
+    shortcut = Path(os.environ["ProgramData"]) / "Microsoft/Windows/Start Menu/Programs/Thymio 2 Device Manager.lnk"
+    if directory.exists() or shortcut.exists():
+        raise ValueError("MSI tests require a clean machine without Thymio 2 Device Manager")
+
+    def run_msi(action, path, step, expected=0):
+        log = msi.parent.parent / f"msi-{step}.log"
+        result = subprocess.run(["msiexec.exe", action, path, "/qn", "/norestart", "/L*v", log], timeout=300)
+        if result.returncode != expected:
+            print(log.read_text(encoding="utf-16", errors="replace")[-8000:])
+            raise ValueError(f"MSI {step} returned {result.returncode}, expected {expected}")
+
+    run_msi("/i", previous, "install")
+    installed = previous
+    try:
+        run_msi("/i", msi, "upgrade")
+        installed = msi
+        # The MSI launch condition rejects an older product version.
+        run_msi("/i", previous, "downgrade", expected=1603)
+        if not shortcut.is_file() or not (directory / "coreclr.dll").is_file():
+            raise ValueError("Missing all-users shortcut or local .NET runtime")
+        windows_files(directory, package)
+        subprocess.run([directory / "thymio-2-device-manager.exe", "--check-backend"], check=True, timeout=45)
+    finally:
+        run_msi("/x", installed, "uninstall")
+    if directory.exists() or shortcut.exists():
+        raise ValueError("MSI removal left the application directory or shortcut behind")
+    print("Windows silent installation, upgrade, downgrade protection, backend and removal verified")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("platform", choices=["macos", "windows", "backend"])
+    parser.add_argument("platform", choices=["macos", "windows", "windows-msi", "backend"])
     parser.add_argument("path", type=Path)
     parser.add_argument("--version")
     parser.add_argument("--signed", action="store_true")
     parser.add_argument("--upstream", type=Path)
+    parser.add_argument("--previous", type=Path)
     args = parser.parse_args()
     if args.platform == "macos":
         mac_check(args.path.resolve(), args.version, args.signed)
+    elif args.platform == "windows-msi":
+        if os.name != "nt" or not args.upstream or not args.previous:
+            parser.error("MSI checks require Windows, --previous and --upstream")
+        windows_msi_check(args.path.resolve(), args.previous.resolve(), args.upstream.resolve())
     elif args.platform == "windows":
         if not args.upstream:
             parser.error("Windows checks require --upstream")

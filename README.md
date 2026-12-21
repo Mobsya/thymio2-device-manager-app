@@ -201,6 +201,8 @@ codesign -dvv "mac/build/Thymio 2 Device Manager.app/Contents/MacOS/thymio-devic
 ## Windows
 
 The Windows tray application uses C# and Windows Forms on .NET 11.
+Use the standalone EXE for a portable copy, the [MSI for all users or the
+Intune Win32 package for managed devices](#managed-windows-deployment).
 
 ## Linux
 
@@ -272,6 +274,83 @@ dotnet --version
 ```
 
 Run the [publish command](#publishing-a-distributable-exe) above from the repository root, then test the executable on Windows.
+
+## Managed Windows deployment
+
+The x64 MSI installs Thymio 2 Device Manager for all users in
+`%ProgramFiles%\Thymio 2 Device Manager` and adds a Start menu shortcut.
+The launcher, TDM backend and .NET runtime run directly from that directory.
+No separate .NET installation, service or startup task is needed. The installer
+leaves the tray app closed so students can launch it in their own session.
+Deploy the applicable Thymio USB drivers separately. Check the [Windows
+requirements](#windows) and your application control policy before rollout.
+Windows builds are unsigned.
+
+### Silent installation and removal
+
+Close the tray app in all sessions before maintenance. Run the following
+commands from an elevated command prompt, choosing the operation you need.
+These examples use version 1.0.0.
+
+```bat
+msiexec.exe /i "thymio-2-device-manager-1.0.0-windows-x64.msi" /qn /norestart
+msiexec.exe /x "{86009B1E-0888-59A5-B7EE-6AEF0E64C92B}" /qn /norestart
+```
+
+Install a higher version with the same `/i` command and the new filename.
+The MSI removes the previous managed version and blocks downgrades. Portable
+copies remain independent. Each version has its own product code, printed by
+the build and included in the Intune package. Use the installed version's code
+when uninstalling.
+
+### Microsoft Intune
+
+Upload the `.intunewin` file as a [Windows app (Win32)](https://learn.microsoft.com/en-us/intune/app-management/deployment/add-win32).
+It contains only the corresponding MSI and Intune packaging metadata. Use one
+deployment method per device.
+
+| Intune setting | Recommended value |
+| --- | --- |
+| Install behavior | System |
+| Device architecture | x64 |
+| Install and uninstall commands | Use the silent commands above with the filename and product code for this release |
+| Detection rule | File in `%ProgramFiles%\Thymio 2 Device Manager` named `thymio-2-device-manager.exe` |
+| Detection method | File version greater than or equal to the deployed version, e.g. `1.0.0.0` |
+| Associated with a 32-bit app on 64-bit clients | No |
+
+Manage updates through Intune. For [supersedence](https://learn.microsoft.com/en-us/intune/intune-service/apps/apps-win32-supersedence),
+leave **Uninstall previous version** off because the MSI handles the upgrade.
+Pilot the package with a standard user and a real robot or dongle. Check the
+Start menu entry, tray icon, USB detection, Exit, upgrade and removal.
+
+### Building the MSI and Intune package
+
+Use Python 3.9+ and the [Windows build prerequisites](#windows). On Windows,
+install WiX Toolset 3.14.1 with `WIX` set to its installation directory or add
+`candle.exe` and `light.exe` to PATH. Review the prerequisites and license for
+the [Microsoft Win32 Content Prep Tool](https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool)
+and supply its executable. Run from the repository root.
+
+```powershell
+python scripts/package_windows.py --intune-tool C:\Tools\IntuneWinAppUtil.exe
+```
+
+On Linux, install `wixl` and `msiinfo` (msitools 0.106 on Manjaro).
+The cross-build uses [SvRooij.ContentPrep](https://www.nuget.org/packages/SvRooij.ContentPrep/0.4.2)
+from NuGet and verifies the MSI after unpacking the result. Official releases
+use Microsoft's tool on Windows.
+
+```sh
+python3 scripts/package_windows.py
+```
+
+Both commands write `thymio-2-device-manager-<version>-windows-x64.msi` and
+`.intunewin` under `dist/`. Use `--msi-only` to skip the Intune tooling.
+The defaults use `VERSION.txt` and `win/thymio-device-manager.exe`. For a local
+test, use `--version`, `--backend`, `--metadata` and `--output` to override the
+version, backend, upstream notices directory and output directory. Use a new
+version for each deployment. Keep the MSI upgrade code in `win/installer.wxs`
+stable across releases.
 
 ## Building on Linux
 
@@ -561,7 +640,7 @@ package when credentials are missing.
    git push origin v1.0.0
    ```
 
-4. Review the resulting draft's DMG, Windows EXE, Debian package, checksums, and
+4. Review the resulting draft's DMG, Windows EXE, MSI, Intune package, Debian package, checksums, and
    recorded wrapper/backend versions. Test robot detection and Quit on real
    hardware before publishing the draft.
 
@@ -582,5 +661,7 @@ python3 -B -m unittest discover -s linux/packaging -p 'test_*.py'
 CI also builds with the default backend and renamed external backend paths,
 checks switching binaries and rejecting invalid paths, runs Linux GUI tests under
 Xvfb, inspects the Debian payload and dependencies, and tests Windows single-file
-extraction in a clean directory. It mounts and tests the final Mac image on both
+extraction in a clean directory. On a clean Windows runner it checks the
+Intune metadata, silent MSI installation, upgrade, downgrade blocking, shortcut,
+backend and removal. It mounts and tests the final Mac image on both
 Intel and ARM runners. Hosted runners cannot check physical USB hardware.

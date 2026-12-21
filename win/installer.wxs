@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <!-- package_windows.py supplies the version, product code and published files. -->
+  <Product Name="Thymio 2 Device Manager" Manufacturer="Mobsya" Language="1033"
+           UpgradeCode="BA800B8D-08BE-4DD5-9509-0AD2A8D6DD34">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine"/>
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Thymio 2 Device Manager is already installed."/>
+    <Media Id="1" Cabinet="application.cab" EmbedCab="yes"/>
+    <Icon Id="Thymio.exe" SourceFile="files/thymio-2-device-manager.exe"/>
+    <Property Id="ARPPRODUCTICON" Value="Thymio.exe"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="Thymio 2 Device Manager">
+          <Component Id="Launcher" Guid="F8B57C0E-E2B1-4739-830B-8C03DB9103DB" Win64="yes">
+            <File Id="LauncherExe" Source="files/thymio-2-device-manager.exe" KeyPath="yes">
+              <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Thymio 2 Device Manager"
+                        WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="Thymio.exe"/>
+            </File>
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder"/>
+    </Directory>
+    <Feature Id="Application" Title="Thymio 2 Device Manager" Level="1">
+      <ComponentRef Id="Launcher"/>
+    </Feature>
+  </Product>
+</Wix>

@@ -29,6 +29,8 @@ def publish(directory, ref, repository, commit):
         raise ValueError("Draft releases require a matching wrapper tag")
     filenames = [f"thymio-2-device-manager-{version}-macos-universal.dmg",
                  f"thymio-2-device-manager-{version}-windows-x64.exe",
+                 f"thymio-2-device-manager-{version}-windows-x64.msi",
+                 f"thymio-2-device-manager-{version}-windows-x64.intunewin",
                  f"thymio-2-device-manager_{version}-1_amd64.deb"]
     files = [directory / name for name in filenames]
     for path in files:
@@ -54,8 +56,10 @@ def publish(directory, ref, repository, commit):
         f"Bundled backend: [Thymio Device Manager v{backend}]({UPSTREAM}/releases/tag/v{backend}). "
         f"[Corresponding upstream source and build instructions]({UPSTREAM}/tree/v{backend}).\n\n"
         "- macOS 11+: universal Intel/Apple Silicon app, signed and notarized.\n"
-        "- The self-contained Windows x64 executable uses native Windows DNS-SD for discovery. "
-        "Install the applicable Thymio USB drivers.\n"
+        "- Windows x64 offers a portable EXE, an all-users MSI and an Intune Win32 package "
+        "of the same MSI. All include .NET and use native Windows DNS-SD. "
+        "Install the applicable Thymio USB drivers separately. "
+        f"[Deployment guide](https://github.com/{repository}/blob/{commit}/README.md#managed-windows-deployment).\n"
         "- Linux x64: Ubuntu 26.04 Debian package; install using APT to resolve dependencies.\n\n"
         "Before publishing this draft, test robot/dongle detection, About/version, and Quit on each platform. "
         "On Linux, also check installation, upgrade, removal, and USB access without sudo.\n",

@@ -22,6 +22,8 @@ class ReleaseTests(unittest.TestCase):
         self.addCleanup(self.root_patch.stop)
         for name in ("thymio-2-device-manager-1.2.3-macos-universal.dmg",
                      "thymio-2-device-manager-1.2.3-windows-x64.exe",
+                     "thymio-2-device-manager-1.2.3-windows-x64.msi",
+                     "thymio-2-device-manager-1.2.3-windows-x64.intunewin",
                      "thymio-2-device-manager_1.2.3-1_amd64.deb"):
             (self.root / name).write_bytes(b"build output")
 
@@ -49,7 +51,13 @@ class ReleaseTests(unittest.TestCase):
                     self.assertEqual(len(calls), 1)
                 else:
                     release.publish(self.root, "refs/tags/v1.2.3", "owner/repo", "commit")
-                    self.assertEqual(len((self.root / "SHA256SUMS").read_text().splitlines()), 3)
+                    checksums = (self.root / "SHA256SUMS").read_text().splitlines()
+                    self.assertEqual(len(checksums), 5)
+                    upload = next(call for call in calls if call[:2] == ("release", "upload"))
+                    for extension in ("exe", "msi", "intunewin"):
+                        path = self.root / f"thymio-2-device-manager-1.2.3-windows-x64.{extension}"
+                        self.assertIn(str(path), upload)
+                        self.assertIn(f"{release.digest(path)}  {path.name}", checksums)
                     notes = (self.root / "release-notes.md").read_text(encoding="utf-8")
                     self.assertIn("Windows DNS-SD", notes)
                     self.assertNotIn("Bonjour", notes)
@@ -58,10 +66,13 @@ class ReleaseTests(unittest.TestCase):
                     self.assertIn(("release", "create" if state == "missing" else "edit"), operations)
 
     def test_incomplete_builds_never_create_release(self):
-        (self.root / "thymio-2-device-manager-1.2.3-windows-x64.exe").unlink()
-        with patch.object(release, "gh") as gh, self.assertRaises(ValueError):
-            release.publish(self.root, "refs/tags/v1.2.3", "owner/repo", "commit")
-        gh.assert_not_called()
+        for extension in ("exe", "msi", "intunewin"):
+            path = self.root / f"thymio-2-device-manager-1.2.3-windows-x64.{extension}"
+            path.unlink()
+            with self.subTest(extension=extension), patch.object(release, "gh") as gh, self.assertRaises(ValueError):
+                release.publish(self.root, "refs/tags/v1.2.3", "owner/repo", "commit")
+            gh.assert_not_called()
+            path.write_bytes(b"build output")
 
 
 if __name__ == "__main__":

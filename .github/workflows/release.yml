@@ -118,6 +118,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows package check failed' }
           Copy-Item .build/windows-publish/thymio-2-device-manager.exe "dist/thymio-2-device-manager-$env:APP_VERSION-windows-x64.exe"
 
+      - name: Build and test the Windows MSI and Intune Win32 package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Microsoft Win32 Content Prep Tool v1.8.7. WiX 3.14 is on windows-2022.
+          $tool = Join-Path $env:RUNNER_TEMP 'IntuneWinAppUtil.exe'
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/microsoft/Microsoft-Win32-Content-Prep-Tool/1d6cfcbdf8c28edc596337031f74df951f38f718/IntuneWinAppUtil.exe' -OutFile $tool
+          if ((Get-FileHash $tool -Algorithm SHA256).Hash -ne 'c1ba45b5cb939e84af064bb7ff4b38fb3dfe33c8dc1078fd9b157672eae671f6') {
+            throw 'Unexpected IntuneWinAppUtil checksum'
+          }
+          python scripts/package_windows.py --backend "$env:TDM_EXECUTABLE" --metadata "$env:TDM_METADATA_DIR" `
+            --msi-only --version 0.0.1 --output .build/previous
+          if ($LASTEXITCODE -ne 0) { throw 'Test MSI build failed' }
+          python scripts/package_windows.py --backend "$env:TDM_EXECUTABLE" --metadata "$env:TDM_METADATA_DIR" --intune-tool $tool
+          if ($LASTEXITCODE -ne 0) { throw 'Windows managed packaging failed' }
+          python scripts/check_package.py windows-msi "dist/thymio-2-device-manager-$env:APP_VERSION-windows-x64.msi" `
+            --previous .build/previous/thymio-2-device-manager-0.0.1-windows-x64.msi --upstream .build/tdm
+          if ($LASTEXITCODE -ne 0) { throw 'Windows MSI verification failed' }
+
       - name: Configure Apple signing and notarization
         if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v')
         env:
